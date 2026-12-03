@@ -1,12 +1,13 @@
 import {hourly,overtime} from './labor.mjs';
+import {withholding} from './fiscal.mjs';
 const form=document.querySelector('#sim-form'),output=document.querySelector('#sim-output'),fmt=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}),money=n=>fmt.format(n/100);
 const v=k=>Number(form.elements[k].value),c=k=>Math.round(v(k)*100);
-function salary(prefix=''){const gross=c(prefix+'gross'),ss=Math.round(c(prefix+'ssbase')*v(prefix+'ssrate')/100),irs=c(prefix+'irs'),other=c(prefix+'other'),meal=Math.round(v(prefix+'days')*v(prefix+'meal')*100),card=form.elements[prefix+'mode'].value==='card'?meal:0;return {gross,ss,irs,other,meal,card,bank:gross+meal-card-ss-irs-other,total:gross+meal-ss-irs-other};}
+function salary(prefix=''){const gross=c(prefix+'gross'),ss=Math.round(c(prefix+'ssbase')*v(prefix+'ssrate')/100),irs=form.elements.manualIrs.checked?c('irs'):withholding(c('irsbase'),form.elements.family.value==='sole'?'III':form.elements.family.value==='single'&&v('dependents')>0?'II':'I',v('dependents'),form.elements.month.value),other=c(prefix+'other'),meal=Math.round(v(prefix+'days')*v(prefix+'meal')*100),card=form.elements[prefix+'mode'].value==='card'?meal:0;return {gross,ss,irs,other,meal,card,bank:gross+meal-card-ss-irs-other,total:gross+meal-ss-irs-other};}
 function line(label,value){const d=document.createElement('div');d.className='line';const a=document.createElement('span'),b=document.createElement('b');a.textContent=label;b.textContent=money(value);d.append(a,b);output.append(d);}
 function title(label,value){const a=document.createElement('small'),b=document.createElement('strong');a.textContent=label;b.textContent=money(value);output.append(a,b);}
 function note(t){const p=document.createElement('p');p.className='hint';p.textContent=t;output.append(p);}
 form.addEventListener('submit',e=>{e.preventDefault();if(!form.reportValidity())return;output.replaceChildren();switch(form.dataset.tool){
-case 'salario-liquido':{const x=salary();title('Transferência estimada',x.bank);line('Cartão de refeição',x.card);line('Segurança Social',x.ss);line('Retenção IRS indicada',x.irs);line('Outros descontos',x.other);line('Líquido total',x.total);note('Estimativa com a base contributiva e retenção IRS fornecidas. Não calcula automaticamente a retenção nem a incidência do subsídio.');break;}
+case 'salario-liquido':{const x=salary();if(x.irs===null){note('Não foi possível calcular a retenção para os dados indicados.');break;}title('Transferência estimada',x.bank);line('Cartão de refeição',x.card);line('Segurança Social',x.ss);line('Retenção IRS'+(form.elements.manualIrs.checked?' indicada':' estimada'),x.irs);note('Taxa efetiva de retenção: '+(c('irsbase')>0?(x.irs/c('irsbase')*100).toLocaleString('pt-PT',{maximumFractionDigits:2})+'%':'não aplicável')+'.');line('Outros descontos',x.other);line('Líquido total',x.total);note('Estimativa mensal. As bases não incluem automaticamente a parcela tributável da alimentação; ajusta-as quando necessário. IRS automático limitado ao regime geral do Continente em 2026.');break;}
 case 'aumento-salarial':{const a=c('old'),b=c('new'),d=b-a;title('Aumento bruto mensal',d);line('Diferença anual bruta',d*v('payments'));note('Variação percentual: '+(a?((b-a)/a*100).toFixed(2)+'%':'não aplicável a base zero')+'. Não estima impostos.');break;}
 case 'horas-extra':{const h=hourly(c('monthly'),v('weekly')),x=overtime(c('monthly'),v('weekly'),Array.from({length:6},(_,i)=>v('h'+i)));title('Total bruto estimado',x);line('Valor hora normal (aprox.)',Math.round(h));note('Regime geral; distribui as horas pelos escalões anuais e dias corretos.');break;}
 case 'subsidios':{const a=Math.round(c('holiday')*v('hf')/100),b=Math.round(c('christmas')*v('cf')/100);title('Total bruto estimado',a+b);line('Férias',a);line('Natal',b);note('Bases e percentagens devidas fornecidas pelo utilizador.');break;}
@@ -15,8 +16,8 @@ case 'rescisao':{const a=c('salary'),b=c('vacation'),d=c('holiday'),n=c('christm
 }});form.addEventListener('reset',()=>{output.textContent='Preenche os dados para obteres a estimativa.';});
 if(form.dataset.tool==='salario-liquido'){
  const gross=form.elements.gross,base=form.elements.ssbase,custom=form.elements.customSsBase;
- function syncBase(){base.readOnly=!custom.checked;if(!custom.checked)base.value=gross.value;}
- gross.addEventListener('input',syncBase);custom.addEventListener('change',syncBase);
+ function syncBase(){base.readOnly=!custom.checked;if(!custom.checked)base.value=gross.value;const ib=form.elements.irsbase;ib.readOnly=!form.elements.customIrsBase.checked;if(ib.readOnly)ib.value=gross.value;const manual=form.elements.manualIrs.checked;document.querySelector('#manual-irs-field').hidden=!manual;form.elements.irs.disabled=!manual;}
+ gross.addEventListener('input',syncBase);custom.addEventListener('change',syncBase);form.elements.customIrsBase.addEventListener('change',syncBase);form.elements.manualIrs.addEventListener('change',syncBase);
  form.addEventListener('reset',()=>queueMicrotask(syncBase));
  form.addEventListener('input',()=>{output.textContent='Calcula novamente para atualizar a estimativa.';});
  form.addEventListener('submit',e=>{syncBase();if(!form.reportValidity()){e.preventDefault();e.stopImmediatePropagation();}},true);
