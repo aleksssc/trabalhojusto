@@ -1,5 +1,6 @@
 import {parseReceipt,calculateRows,categories} from './rubrics.mjs';
 import {audit} from './fiscal.mjs';
+import {laborAudit} from './labor.mjs';
 const form=document.querySelector('#receipt'),fileInput=document.querySelector('#document'),drop=document.querySelector('#drop'),statusImport=document.querySelector('#import-status'),list=document.querySelector('#rubrics');
 const euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}),ids=['net','gross','deduct','paid','diff','cardAmount','totalNet','comparable'];
 const field=k=>form.elements.namedItem(k), cents=v=>Math.round(Number(v)*100);
@@ -23,15 +24,16 @@ function addRow(data={}){
  for(const el of [qty,unit])el.addEventListener('input',()=>{if(qty.value!==''&&unit.value!==''&&qty.validity.valid&&unit.validity.valid)amount.value=(Math.round(Number(qty.value)*Number(unit.value)*100)/100).toFixed(2);syncCard();});
  body.append(label('Rubrica',cat),label('Descrição',desc),label('Tipo',kind),label('Total (€)',amount),label('Quantidade',qty),label('Valor unitário (€)',unit),label('Incidência fiscal (manual)',tax),remove);
  if(data.source)body.append(element('small',{className:'source-line',textContent:'Original: '+data.source}));
- const refresh=()=>{summary.textContent=(desc.value||'Nova rubrica')+' · '+(amount.value===''?'—':euro.format(Number(amount.value)))+' · '+kind.options[kind.selectedIndex].textContent;};row.addEventListener('input',refresh);row.addEventListener('change',refresh);refresh();row.append(summary,body);row.open=data.amount===undefined;list.append(row);
+ const refresh=()=>{summary.replaceChildren(element('span',{className:'rubric-name',textContent:desc.value||'Nova rubrica'}),element('span',{className:'rubric-value',textContent:amount.value===''?'Por preencher':euro.format(Number(amount.value))}),element('span',{className:'rubric-tag '+kind.value,textContent:kind.options[kind.selectedIndex].textContent}));};row.addEventListener('input',refresh);row.addEventListener('change',refresh);refresh();row.append(summary,body);row.open=data.amount===undefined;list.append(row);
 }
 function getRows(){return [...list.children].map(r=>({category:r.querySelector('.category').value,kind:r.querySelector('.kind').value,cents:cents(r.querySelector('.amount').value),tax:r.querySelector('.tax').value}));}
 function syncCard(){const mode=field('mealMode').value,card=field('card'),meal=getRows().filter(r=>r.category==='meal'&&r.kind==='abono').reduce((s,r)=>s+r.cents,0)/100;card.readOnly=mode!=='split';card.max=String(meal);if(mode==='cash')card.value='0';if(mode==='card')card.value=String(meal);}
 function clearResult(){for(const id of ids)document.getElementById(id).textContent='—';const s=document.getElementById('status');s.className='notice';s.textContent='Confirma as rubricas e verifica as contas.';document.querySelector('#report').replaceChildren();}
+function syncMode(){const advanced=field('analysisMode').value==='advanced',panel=document.querySelector('#advanced');panel.hidden=!advanced;for(const input of panel.querySelectorAll('input,select'))input.disabled=!advanced;}
 function defaults(){list.replaceChildren();addRow({category:'base',kind:'abono',label:'Salário base'});}
 document.querySelector('#add-row').addEventListener('click',()=>{addRow();clearResult();});
 form.addEventListener('input',()=>{syncCard();clearResult();});
-form.addEventListener('change',()=>{syncCard();clearResult();});
+form.addEventListener('change',()=>{syncMode();syncCard();clearResult();});
 form.addEventListener('submit',e=>{
  e.preventDefault();syncCard();if(!form.reportValidity())return;
  const rows=getRows();if(!rows.length){document.querySelector('#status').textContent='Adiciona pelo menos uma rubrica.';return;}
@@ -45,6 +47,7 @@ form.addEventListener('submit',e=>{
  if(result.unknown)notes.push(result.unknown+' rubrica(s) por classificar.');
  if(importedTotals.gross!==undefined&&cents(importedTotals.gross)!==result.gross)notes.push('Total de abonos diferente do total extraído do documento.');
  if(importedTotals.deduct!==undefined&&cents(importedTotals.deduct)!==result.deduct)notes.push('Total de descontos diferente do total extraído; confirma se inclui movimento do cartão.');
+ if(field('analysisMode').value==='advanced'){
  if(rows.some(r=>r.tax==='unknown'))notes.push('Incidência fiscal não confirmada em algumas rubricas.');
  const optional=k=>field(k).value===''?null:cents(field(k).value);
  const fiscal=audit({rows,ssBase:optional('ssBase'),ssRate:field('ssRate').value===''?NaN:Number(field('ssRate').value),profile:field('irsProfile').value,dependents:Number(field('dependents').value),paymentMonth:field('paymentMonth').value,regular:optional('irsRegular'),holiday:optional('irsHoliday'),christmas:optional('irsChristmas'),confirmed:field('confirmFiscal').checked&&!rows.some(r=>['holiday12','christmas12','extra'].includes(r.category))&&field('dependents').value!==''});
@@ -56,9 +59,17 @@ form.addEventListener('submit',e=>{
  }
  if(fiscal.irs.expected!==null)notes.push('IRS por remuneração — mensal: '+euro.format(fiscal.irs.parts[0]/100)+'; férias: '+euro.format(fiscal.irs.parts[1]/100)+'; Natal: '+euro.format(fiscal.irs.parts[2]/100)+'.');
  notes.push('A verificação fiscal depende das bases e do regime confirmados; não constitui certificação legal.');
+ const num=k=>field(k).value===''?NaN:Number(field(k).value);
+ const checked=k=>field(k).checked;
+ const labor=laborAudit(rows,{checkExtra:checked('checkExtra'),monthly:optional('laborMonthly')??NaN,weekly:num('laborWeekly'),hours:Array.from({length:6},(_,i)=>num('extra'+i)),checkHoliday:checked('checkHoliday'),holidayBase:optional('holidayBase'),holidayFraction:num('holidayPct')/100,checkChristmas:checked('checkChristmas'),christmasBase:optional('christmasBase'),christmasFraction:num('christmasPct')/100});
+ for(const [key,title,check] of [['overtime','Horas extraordinárias','checkExtra'],['holiday','Subsídio de férias','checkHoliday'],['christmas','Subsídio de Natal','checkChristmas']]){
+  if(!checked(check))continue;
+  const item=labor[key];notes.push(title+': '+(item.expected===null?'dados insuficientes.':'estimativa '+euro.format(item.expected/100)+'; recibo '+euro.format(item.actual/100)+'; '+(Math.abs(item.difference)<=1?'coincide.':'diferença de '+euro.format(item.difference/100)+' a esclarecer.')));
+ }
+ }else notes.push('Análise rápida: apenas coerência aritmética.');
  for(const n of notes)report.append(element('p',{className:'hint',textContent:n}));
 });
-form.addEventListener('reset',()=>{clearResult();importedTotals={};document.querySelector('#skipped').textContent='';document.querySelector('#skipped-panel').hidden=true;document.querySelector('#raw').textContent='';document.querySelector('#raw-panel').hidden=true;fileInput.value='';statusImport.textContent='Seleciona um recibo para começar.';defaults();setTimeout(syncCard,0);});
+form.addEventListener('reset',()=>{clearResult();importedTotals={};document.querySelector('#skipped').textContent='';document.querySelector('#skipped-panel').hidden=true;document.querySelector('#raw').textContent='';document.querySelector('#raw-panel').hidden=true;fileInput.value='';statusImport.textContent='Seleciona um recibo para começar.';defaults();setTimeout(()=>{syncMode();syncCard();},0);});
 defaults();
 async function readFile(file){
  if(busy||!file)return;
@@ -103,4 +114,4 @@ fileInput.addEventListener('change',()=>readFile(fileInput.files[0]));
 for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.add('drag');});
 for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('drag');});
 drop.addEventListener('drop',e=>readFile(e.dataTransfer.files[0]));
-syncCard();
+syncMode();syncCard();
