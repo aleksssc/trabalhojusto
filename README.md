@@ -1,4 +1,4 @@
-# TrabalhoJusto v0.2
+# TrabalhoJusto v0.3
 
 Verificação aritmética de recibos portugueses, sem contas.
 
@@ -15,3 +15,7 @@ Alimentação: indicar o total de subsídio nos abonos, escolher numerário, car
 ## Roadmap
 
 Testar com recibos anonimizados de diferentes softwares; acrescentar regras legais versionadas; comparador de propostas; contas apenas após validação.
+
+## Novidades v0.3
+
+Rubricas editáveis, período, quantidade e valor unitário opcionais, incidência fiscal manual, identificação experimental de subsídios e descontos, linhas desconhecidas para revisão, comparação opcional e relatório de discrepâncias. Não valida IRS nem Segurança Social legalmente; as classificações fiscais não alteram a aritmética. Quantidades e valores unitários não são inferidos automaticamente.
