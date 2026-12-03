@@ -8,7 +8,7 @@ function select(options,value){const s=element('select');for(const [v,t] of opti
 function label(t,input){const l=element('label',{textContent:t});l.append(input);return l;}
 function number(value,step='.01'){return element('input',{type:'number',min:'0',max:'10000000',step,value:value??''});}
 function addRow(data={}){
- const row=element('div',{className:'rubric'});
+ const row=element('details',{className:'rubric'});const summary=element('summary',{className:'rubric-summary'});const body=element('div',{className:'rubric-body'});
  const cat=select(categories.map(c=>[c[0],c[1]]),data.category??'unknown');
  const desc=element('input',{type:'text',value:data.label??'',placeholder:'Descrição',maxLength:200});
  const kind=select([['abono','Abono'],['desconto','Desconto'],['unknown','Por classificar']],data.kind??'unknown');
@@ -20,9 +20,9 @@ function addRow(data={}){
  remove.addEventListener('click',()=>{row.remove();syncCard();clearResult();});
  cat.addEventListener('change',()=>{const info=categories.find(c=>c[0]===cat.value);kind.value=info[2];desc.value=info[1];syncCard();});
  for(const el of [qty,unit])el.addEventListener('input',()=>{if(qty.value!==''&&unit.value!==''&&qty.validity.valid&&unit.validity.valid)amount.value=(Math.round(Number(qty.value)*Number(unit.value)*100)/100).toFixed(2);syncCard();});
- row.append(label('Rubrica',cat),label('Descrição',desc),label('Tipo',kind),label('Total (€)',amount),label('Quantidade',qty),label('Valor unitário (€)',unit),label('Incidência fiscal (manual)',tax),remove);
- if(data.source)row.append(element('small',{className:'source-line',textContent:'Original: '+data.source}));
- list.append(row);
+ body.append(label('Rubrica',cat),label('Descrição',desc),label('Tipo',kind),label('Total (€)',amount),label('Quantidade',qty),label('Valor unitário (€)',unit),label('Incidência fiscal (manual)',tax),remove);
+ if(data.source)body.append(element('small',{className:'source-line',textContent:'Original: '+data.source}));
+ const refresh=()=>{summary.textContent=(desc.value||'Nova rubrica')+' · '+(amount.value===''?'—':euro.format(Number(amount.value)))+' · '+kind.options[kind.selectedIndex].textContent;};row.addEventListener('input',refresh);row.addEventListener('change',refresh);refresh();row.append(summary,body);row.open=data.amount===undefined;list.append(row);
 }
 function getRows(){return [...list.children].map(r=>({category:r.querySelector('.category').value,kind:r.querySelector('.kind').value,cents:cents(r.querySelector('.amount').value),tax:r.querySelector('.tax').value}));}
 function syncCard(){const mode=field('mealMode').value,card=field('card'),meal=getRows().filter(r=>r.category==='meal'&&r.kind==='abono').reduce((s,r)=>s+r.cents,0)/100;card.readOnly=mode!=='split';card.max=String(meal);if(mode==='cash')card.value='0';if(mode==='card')card.value=String(meal);}
@@ -48,7 +48,7 @@ form.addEventListener('submit',e=>{
  notes.push('IRS e Segurança Social: valores transcritos, sem validação legal nesta versão.');
  for(const n of notes)report.append(element('p',{className:'hint',textContent:n}));
 });
-form.addEventListener('reset',()=>{clearResult();importedTotals={};document.querySelector('#raw').textContent='';document.querySelector('#raw-panel').hidden=true;fileInput.value='';statusImport.textContent='Seleciona um recibo para começar.';defaults();setTimeout(syncCard,0);});
+form.addEventListener('reset',()=>{clearResult();importedTotals={};document.querySelector('#skipped').textContent='';document.querySelector('#skipped-panel').hidden=true;document.querySelector('#raw').textContent='';document.querySelector('#raw-panel').hidden=true;fileInput.value='';statusImport.textContent='Seleciona um recibo para começar.';defaults();setTimeout(syncCard,0);});
 defaults();
 async function readFile(file){
  if(busy||!file)return;
@@ -80,7 +80,7 @@ async function readFile(file){
   }else{
    bitmap=await createImageBitmap(file);const ratio=Math.min(1,2500/Math.max(bitmap.width,bitmap.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*ratio));c.height=Math.max(1,Math.round(bitmap.height*ratio));c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);text=await ocr(c);c.width=c.height=0;
   }
-  const {fields,warnings,rows,totals}=parseReceipt(text); importedTotals=totals;list.replaceChildren();for(const row of rows)addRow(row);if(!rows.length)defaults();
+  const {fields,warnings,rows,totals,skipped}=parseReceipt(text);document.querySelector('#skipped').textContent=skipped.join('\n');document.querySelector('#skipped-panel').hidden=!skipped.length; importedTotals=totals;list.replaceChildren();for(const row of rows)addRow(row);if(!rows.length)defaults();
   for(const [k,v] of Object.entries(fields)){if(field(k))field(k).value=v;}
   syncCard();clearResult();
   document.querySelector('#raw').textContent=text;document.querySelector('#raw-panel').hidden=false;
