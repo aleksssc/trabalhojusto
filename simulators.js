@@ -13,3 +13,12 @@ case 'subsidios':{const a=Math.round(c('holiday')*v('hf')/100),b=Math.round(c('c
 case 'duodecimos':{const a=c('holiday'),b=c('christmas'),p=v('pct')/100,dist=Math.round((a+b)*p);title('Duodécimo mensal médio',Math.round(dist/12));line('Total distribuído no ano',dist);line('Restante a pagar separadamente',a+b-dist);note('Valores brutos; podem existir ajustes de cêntimos no último pagamento.');break;}
 case 'rescisao':{const a=c('salary'),b=c('vacation'),d=c('holiday'),n=c('christmas'),o=c('other'),k=c('compensation');title('Total bruto estimado',a+b+d+n+o+k);line('Vencimento por pagar',a);line('Férias não gozadas',b);line('Subsídio de férias',d);line('Subsídio de Natal',n);line('Outros créditos',o);line('Compensação confirmada',k);note('Soma de créditos indicados; não determina a existência ou o valor legal da indemnização, aviso prévio, férias ou impostos.');break;}
 }});form.addEventListener('reset',()=>{output.textContent='Preenche os dados para obteres a estimativa.';});
+if(form.dataset.tool==='salario-liquido'){
+ const gross=form.elements.gross,base=form.elements.ssbase,custom=form.elements.customSsBase;
+ function syncBase(){base.readOnly=!custom.checked;if(!custom.checked)base.value=gross.value;}
+ gross.addEventListener('input',syncBase);custom.addEventListener('change',syncBase);
+ form.addEventListener('reset',()=>queueMicrotask(syncBase));
+ form.addEventListener('input',()=>{output.textContent='Calcula novamente para atualizar a estimativa.';});
+ form.addEventListener('submit',e=>{syncBase();if(!form.reportValidity()){e.preventDefault();e.stopImmediatePropagation();}},true);
+ syncBase();
+}
