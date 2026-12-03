@@ -1,4 +1,4 @@
-# TrabalhoJusto v0.3
+# TrabalhoJusto v0.5.0
 
 Verificação aritmética de recibos portugueses, sem contas.
 
@@ -19,3 +19,7 @@ Testar com recibos anonimizados de diferentes softwares; acrescentar regras lega
 ## Novidades v0.3
 
 Rubricas editáveis, período, quantidade e valor unitário opcionais, incidência fiscal manual, identificação experimental de subsídios e descontos, linhas desconhecidas para revisão, comparação opcional e relatório de discrepâncias. Não valida IRS nem Segurança Social legalmente; as classificações fiscais não alteram a aritmética. Quantidades e valores unitários não são inferidos automaticamente.
+
+## v0.5
+
+Análise rápida por omissão; análise avançada opcional. Comparação de horas extraordinárias (arts. 268 e 271 CT), subsídios de férias e Natal (arts. 263 e 264 CT) com bases e frações confirmadas manualmente. Não determina automaticamente direitos, antiguidade, convenções coletivas ou valores devidos na cessação. Motor fiscal v0.4 experimental, não certificado. Sem contas nem armazenamento. As verificações não alteram a reconciliação aritmética original.
