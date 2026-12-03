@@ -10,16 +10,19 @@ export function parseReceipt(text){
  const period=norm(text).match(/(?:periodo|mes de processamento|referente a|mes\/ano)\s*[:\-]?\s*(0?[1-9]|1[0-2])\s*[\/.-]\s*(20\d{2})\b/);
  if(period)fields.period=period[2]+'-'+period[1].padStart(2,'0');
  else {const months=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];const p=norm(text).match(new RegExp('\\b('+months.join('|')+')\\s+(?:de\\s+)?(20\\d{2})\\b'));if(p)fields.period=p[2]+'-'+String(months.indexOf(p[1])+1).padStart(2,'0');}
+ if(!fields.period){const dates=[...norm(text).matchAll(/\b[rd]\d{2,5}\s+(0?[1-9]|1[0-2])[-/](20\d{2})\b/g)];const unique=[...new Set(dates.map(d=>d[2]+'-'+d[1].padStart(2,'0')))];if(unique.length===1)fields.period=unique[0];}
  for(let original of text.split(/\r?\n/)){
   // Some PDFs print original and duplicate side by side or overlay the same text.
   const tokens=original.trim().split(/\s+/);if(tokens.length%2===0&&tokens.slice(0,tokens.length/2).join(' ')===tokens.slice(tokens.length/2).join(' '))original=tokens.slice(0,tokens.length/2).join(' ');
   const starts=[...original.matchAll(/\b[RD]\d{2,5}\s+\d{1,2}[-/]20\d{2}\b/gi)];if(starts.length>1&&norm(starts[0][0])===norm(starts[1][0]))original=original.slice(0,starts[1].index).trim();
-  const line=norm(original).trim();if(!line||seen.has(line))continue;seen.add(line);
+  const line=norm(original).trim();if(!line)continue;const codedRow=/^\s*[rd]\d{2,5}\s+\d{1,2}[-/]20\d{2}\b/.test(line);if(!codedRow&&seen.has(line))continue;if(!codedRow)seen.add(line);
   if(/\b(?:categoria|n[.º° ]*benef|n[.º° ]*contrib|dias uteis|dias mes|venc\.?\s*\/\s*hora|valor hora|niss|iban|nif|morada)\b/.test(line))continue;
   if(!/[a-z]/.test(line))continue;
   const matches=[...line.matchAll(money)];if(!matches.length)continue;
   const amount=toNumber(matches.at(-1)[1]);if(!Number.isFinite(amount))continue;
   const v=Math.abs(amount),label=original.trim().slice(0,200);
+  if(/^total\s/.test(line)&&!/[a-z]/.test(line.slice(5))&&matches.length===2){totals.gross=Math.abs(toNumber(matches[0][1]));totals.deduct=v;continue;}
+  if(/^total pago\b/.test(line)){fields.paid=v;fields.basis='total';continue;}
   if(/total.*(?:descont|deduc)/.test(line)){totals.deduct=v;continue;}
   if(/total.*(?:abono|remunerac|iliquid)/.test(line)){totals.gross=v;continue;}
   if(/(?:liquido|liquida|valor a pagar|total a receber|total a pagar|transferencia bancaria)/.test(line)&&!/base|iliquid/.test(line)){fields.paid=v;if(/transferencia/.test(line))fields.basis='bank';continue;}
@@ -34,7 +37,7 @@ export function parseReceipt(text){
   if(amount<0&&kind==='abono')kind='desconto';
   if(cat==='meal'){if(card)mealCard+=v;else mealPlain+=v;}
   // Keep the entire source label and amount; do not guess quantity/unit from columns.
-  rows.push({label:cat==='unknown'?label:info[1],category:cat,kind,amount:v,source:label,tax:'unknown'});
+  rows.push({label:cat==='unknown'?label:cat==='ss'&&codedRow?info[1]+' ('+(rows.some(r=>r.category==='ss')?'rubrica adicional':'1.ª rubrica')+')':info[1],category:cat,kind,amount:v,source:label,tax:'unknown'});
  }
  if(mealCard&&mealPlain&&Math.abs(mealCard-mealPlain)<.005)warnings.push('Alimentação em cartão e outra rubrica com o mesmo montante: verifica possível duplicação.');
  const meal=mealCard+mealPlain;
