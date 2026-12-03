@@ -1,22 +1,17 @@
-# TrabalhoJusto
+# TrabalhoJusto v0.2
 
-O teu salário, sem dúvidas. MVP português de verificação aritmética de recibos de vencimento.
+Verificação aritmética de recibos portugueses, sem contas.
 
-## Desenvolvimento
+## Desenvolvimento e Vercel
 
-HTML, CSS e JavaScript sem dependências. Abrir `index.html` ou executar `python -m http.server 8000` na raiz.
+Deploy estático (Other), sem build nem variáveis. Localmente: python -m http.server 8000. A leitura usa PDF.js e Tesseract.js com versões fixadas via jsDelivr; os dados de idioma OCR são obtidos de tessdata.projectnaptha.com. É necessária ligação à internet para carregar estas dependências. Os documentos são processados localmente e não são enviados pela aplicação. Não há armazenamento de recibos nem analytics.
 
-## Vercel
+## Utilização
 
-Importar este repositório, selecionar Other, raiz do projeto, sem comando de build nem variáveis de ambiente. Deploy estático.
+Carregar PDF, JPG ou PNG até 15 MB, PDF até 8 páginas. Confirmar todos os campos reconhecidos e completar os restantes. O OCR e o reconhecimento de linhas são experimentais. Não assume validade fiscal ou laboral. PDFs protegidos, formatos complexos e imagens ilegíveis podem falhar. 
 
-## Privacidade e limites
-
-Os valores são processados em memória no navegador e não são enviados nem persistidos pela aplicação. Não há autenticação, analytics ou API. O alojamento pode manter registos técnicos de acesso. A ferramenta verifica apenas a aritmética dos valores fornecidos, não os direitos laborais, impostos ou descontos legalmente exigidos.
+Alimentação: indicar o total de subsídio nos abonos, escolher numerário, cartão ou misto; não duplicar a carga do cartão nos descontos. Selecionar se o líquido a comparar inclui cartão ou apenas dinheiro. Os resultados mostram ambos os valores.
 
 ## Roadmap
 
-- Simuladores salariais com regras oficiais versionadas e testes.
-- Importação de PDF local.
-- Comparador de propostas.
-- Contas e pagamentos apenas após validação do produto.
+Testar com recibos anonimizados de diferentes softwares; acrescentar regras legais versionadas; comparador de propostas; contas apenas após validação.
