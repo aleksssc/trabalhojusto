@@ -4,14 +4,19 @@ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const patterns=[
 ['holiday12',/duodec.*ferias|ferias.*duodec/],['christmas12',/duodec.*natal|natal.*duodec/],['holiday',/sub(?:sidio)?\.?\s*(?:de\s*)?ferias/],['christmas',/sub(?:sidio)?\.?\s*(?:de\s*)?natal/],['meal',/alimenta|refeic|refei[cç]ao/],['base',/(?:salario|vencimento|remuneracao|ordenado)\s*(?:de\s*)?base/],['extra',/horas?\s*extra|trabalho suplementar/],['night',/noturn/],['shift',/turno/],['exemptSchedule',/isencao.*horario/],['bonus',/premio|gratifica/],['commission',/comiss/],['seniority',/diuturn/],['expenses',/ajudas? de custo/],['ss',/seguranca social|\btsu\b/],['irs',/\birs\b/],['absence',/faltas?|ausencia/],['sick',/baixa medica|doenca/],['garnishment',/penhora/],['deductions',/sindicato|adiantamento|quota sindical/]];
 export function parseReceipt(text){
- const rows=[],fields={},warnings=[],totals={},seen=new Set();let cardHint=null,mealCard=0,mealPlain=0;
+ const rows=[],fields={},warnings=[],totals={},seen=new Set(),skipped=[];let cardHint=null,mealCard=0,mealPlain=0;
  const money=/(?:^|[\s€])(-?(?:\d{1,3}(?:[. \u00a0]\d{3})+|\d+)[,.]\d{2})(?=\s|€|$)/g;
  const toNumber=s=>Number(s.replace(/[ \u00a0]/g,'').replace(/\.(?=.*[,])/g,'').replace(',','.'));
  const period=norm(text).match(/(?:periodo|mes de processamento|referente a|mes\/ano)\s*[:\-]?\s*(0?[1-9]|1[0-2])\s*[\/.-]\s*(20\d{2})\b/);
  if(period)fields.period=period[2]+'-'+period[1].padStart(2,'0');
  else {const months=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];const p=norm(text).match(new RegExp('\\b('+months.join('|')+')\\s+(?:de\\s+)?(20\\d{2})\\b'));if(p)fields.period=p[2]+'-'+String(months.indexOf(p[1])+1).padStart(2,'0');}
- for(const original of text.split(/\r?\n/)){
+ for(let original of text.split(/\r?\n/)){
+  // Some PDFs print original and duplicate side by side or overlay the same text.
+  const tokens=original.trim().split(/\s+/);if(tokens.length%2===0&&tokens.slice(0,tokens.length/2).join(' ')===tokens.slice(tokens.length/2).join(' '))original=tokens.slice(0,tokens.length/2).join(' ');
+  const starts=[...original.matchAll(/\b[RD]\d{2,5}\s+\d{1,2}[-/]20\d{2}\b/gi)];if(starts.length>1&&norm(starts[0][0])===norm(starts[1][0]))original=original.slice(0,starts[1].index).trim();
   const line=norm(original).trim();if(!line||seen.has(line))continue;seen.add(line);
+  if(/\b(?:categoria|n[.º° ]*benef|n[.º° ]*contrib|dias uteis|dias mes|venc\.?\s*\/\s*hora|valor hora|niss|iban|nif|morada)\b/.test(line))continue;
+  if(!/[a-z]/.test(line))continue;
   const matches=[...line.matchAll(money)];if(!matches.length)continue;
   const amount=toNumber(matches.at(-1)[1]);if(!Number.isFinite(amount))continue;
   const v=Math.abs(amount),label=original.trim().slice(0,200);
@@ -21,7 +26,9 @@ export function parseReceipt(text){
   if(/(?:entidade patronal|empregador|acumulado|base de incidencia|base tributavel|taxa de irs|nif|iban|saldo anterior)/.test(line))continue;
   const card=/cartao|vale refei/.test(line),meal=/alimenta|refei/.test(line);
   if(card&&(/descont|deduc|carga|carregamento/.test(line)||!meal)){cardHint=v;warnings.push('Movimento de cartão detetado: confirma se corresponde a uma carga e não a um desconto adicional.');continue;}
-  const cat=patterns.find(([,p])=>p.test(line))?.[0]??'unknown';
+  const coded=/^\s*[rd]\d{2,5}\s+\d{1,2}[-/]20\d{2}\b/.test(line);const cat=patterns.find(([,p])=>p.test(line))?.[0]??(/\bvencimento\b/.test(line)&&coded?'base':/\b(?:kms?|quilometros)\b/.test(line)&&coded?'expenses':'unknown');
+  if(cat==='unknown'&&!coded){skipped.push(label);continue;}
+  if(cat==='unknown'){skipped.push(label);continue;}
   const info=categories.find(c=>c[0]===cat);
   let kind=info[2];
   if(amount<0&&kind==='abono')kind='desconto';
@@ -37,7 +44,8 @@ export function parseReceipt(text){
  if(card>meal)warnings.push('Carga de cartão superior à alimentação reconhecida: revê as rubricas.');
  if(fields.paid!==undefined&&!fields.basis)warnings.push('Confirma se o líquido indicado inclui o cartão.');
  if(rows.some(r=>r.kind==='unknown'))warnings.push('Existem linhas por classificar. Confirma se são rubricas ou informação auxiliar.');
- return {fields,rows,warnings,totals};
+ if(skipped.length)warnings.push(skipped.length+' linhas não classificadas ficaram fora do cálculo. Consulta-as na revisão de linhas e adiciona apenas as rubricas relevantes.');
+ return {fields,rows,warnings,totals,skipped};
 }
 export function calculateRows(rows,options){
  const sum=(kind)=>rows.filter(r=>r.kind===kind).reduce((s,r)=>s+r.cents,0);
