@@ -1,4 +1,5 @@
 import {parseReceipt,calculateRows,categories} from './rubrics.mjs';
+import {audit} from './fiscal.mjs';
 const form=document.querySelector('#receipt'),fileInput=document.querySelector('#document'),drop=document.querySelector('#drop'),statusImport=document.querySelector('#import-status'),list=document.querySelector('#rubrics');
 const euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}),ids=['net','gross','deduct','paid','diff','cardAmount','totalNet','comparable'];
 const field=k=>form.elements.namedItem(k), cents=v=>Math.round(Number(v)*100);
@@ -45,7 +46,16 @@ form.addEventListener('submit',e=>{
  if(importedTotals.gross!==undefined&&cents(importedTotals.gross)!==result.gross)notes.push('Total de abonos diferente do total extraído do documento.');
  if(importedTotals.deduct!==undefined&&cents(importedTotals.deduct)!==result.deduct)notes.push('Total de descontos diferente do total extraído; confirma se inclui movimento do cartão.');
  if(rows.some(r=>r.tax==='unknown'))notes.push('Incidência fiscal não confirmada em algumas rubricas.');
- notes.push('IRS e Segurança Social: valores transcritos, sem validação legal nesta versão.');
+ const optional=k=>field(k).value===''?null:cents(field(k).value);
+ const fiscal=audit({rows,ssBase:optional('ssBase'),ssRate:field('ssRate').value===''?NaN:Number(field('ssRate').value),profile:field('irsProfile').value,dependents:Number(field('dependents').value),paymentMonth:field('paymentMonth').value,regular:optional('irsRegular'),holiday:optional('irsHoliday'),christmas:optional('irsChristmas'),confirmed:field('confirmFiscal').checked&&!rows.some(r=>['holiday12','christmas12','extra'].includes(r.category))&&field('dependents').value!==''});
+ for(const [key,title] of [['ss','Segurança Social'],['irs','IRS']]){
+  const item=fiscal[key];
+  if(item.expected===null){notes.push(title+': não verificado — faltam dados ou o regime não está abrangido.');continue;}
+  const tolerance=key==='ss'?Math.max(1,rows.filter(r=>r.category==='ss').length):0;
+  notes.push(title+': esperado '+euro.format(item.expected/100)+' · recibo '+euro.format(item.actual/100)+' · '+(Math.abs(item.difference)<=tolerance?'coincide (dentro da tolerância)':'diferença de '+euro.format(item.difference/100)+' a esclarecer')+'.');
+ }
+ if(fiscal.irs.expected!==null)notes.push('IRS por remuneração — mensal: '+euro.format(fiscal.irs.parts[0]/100)+'; férias: '+euro.format(fiscal.irs.parts[1]/100)+'; Natal: '+euro.format(fiscal.irs.parts[2]/100)+'.');
+ notes.push('A verificação fiscal depende das bases e do regime confirmados; não constitui certificação legal.');
  for(const n of notes)report.append(element('p',{className:'hint',textContent:n}));
 });
 form.addEventListener('reset',()=>{clearResult();importedTotals={};document.querySelector('#skipped').textContent='';document.querySelector('#skipped-panel').hidden=true;document.querySelector('#raw').textContent='';document.querySelector('#raw-panel').hidden=true;fileInput.value='';statusImport.textContent='Seleciona um recibo para começar.';defaults();setTimeout(syncCard,0);});
